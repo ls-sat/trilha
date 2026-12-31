@@ -17,7 +17,7 @@ struct TrilhaApplication: App {
 
         MenuBarExtra("Trilha", systemImage: controller.isEngineEnabled ? "hand.draw.fill" : "hand.draw") {
             Text("Layout: \(controller.activeLayout.name)")
-            Text("Estado: \(controller.interactionState.statusLabelPTBR)")
+            Text("Hardware: \(controller.hardwareInteractionState.statusLabelPTBR)")
             Divider()
 
             Toggle("Ativar Trilha", isOn: Binding(

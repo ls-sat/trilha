@@ -140,6 +140,43 @@ public struct ModifierState: Equatable, Hashable, Sendable {
         self == .none
     }
 
+    /// Resumo legível em pt-BR dos modificadores físicos atualmente pressionados.
+    public var activeSummaryPTBR: String {
+        var parts: [String] = []
+        if leftCommand && rightCommand {
+            parts.append("⌘ Esq. + ⌘ Dir.")
+        } else if leftCommand {
+            parts.append("⌘ Esq.")
+        } else if rightCommand {
+            parts.append("⌘ Dir.")
+        }
+        if leftOption && rightOption {
+            parts.append("⌥ Esq. + ⌥ Dir.")
+        } else if leftOption {
+            parts.append("⌥ Esq.")
+        } else if rightOption {
+            parts.append("⌥ Dir.")
+        }
+        if leftControl && rightControl {
+            parts.append("⌃ Esq. + ⌃ Dir.")
+        } else if leftControl {
+            parts.append("⌃ Esq.")
+        } else if rightControl {
+            parts.append("⌃ Dir.")
+        }
+        if leftShift && rightShift {
+            parts.append("⇧ Esq. + ⇧ Dir.")
+        } else if leftShift {
+            parts.append("⇧ Esq.")
+        } else if rightShift {
+            parts.append("⇧ Dir.")
+        }
+        if fn {
+            parts.append("Fn")
+        }
+        return parts.isEmpty ? "Nenhum" : parts.joined(separator: " + ")
+    }
+
     public func satisfies(_ spec: ModifierKeySpec) -> Bool {
         switch spec.kind {
         case .command:
@@ -286,12 +323,25 @@ public struct ModifierTriggerConfig: Codable, Equatable, Hashable, Sendable {
         guard matched else { return false }
 
         if requireExactModifiers {
-            let allowedKinds = Set(triggers.map(\.kind))
-            if (state.leftCommand || state.rightCommand) && !allowedKinds.contains(.command) { return false }
-            if (state.leftOption || state.rightOption) && !allowedKinds.contains(.option) { return false }
-            if (state.leftControl || state.rightControl) && !allowedKinds.contains(.control) { return false }
-            if (state.leftShift || state.rightShift) && !allowedKinds.contains(.shift) { return false }
-            if state.fn && !allowedKinds.contains(.fn) { return false }
+            let allowsLeftCommand = triggers.contains { $0.kind == .command && ($0.effectiveSide == .left || $0.effectiveSide == .either) }
+            let allowsRightCommand = triggers.contains { $0.kind == .command && ($0.effectiveSide == .right || $0.effectiveSide == .either) }
+            let allowsLeftOption = triggers.contains { $0.kind == .option && ($0.effectiveSide == .left || $0.effectiveSide == .either) }
+            let allowsRightOption = triggers.contains { $0.kind == .option && ($0.effectiveSide == .right || $0.effectiveSide == .either) }
+            let allowsLeftControl = triggers.contains { $0.kind == .control && ($0.effectiveSide == .left || $0.effectiveSide == .either) }
+            let allowsRightControl = triggers.contains { $0.kind == .control && ($0.effectiveSide == .right || $0.effectiveSide == .either) }
+            let allowsLeftShift = triggers.contains { $0.kind == .shift && ($0.effectiveSide == .left || $0.effectiveSide == .either) }
+            let allowsRightShift = triggers.contains { $0.kind == .shift && ($0.effectiveSide == .right || $0.effectiveSide == .either) }
+            let allowsFn = triggers.contains { $0.kind == .fn }
+
+            if state.leftCommand && !allowsLeftCommand { return false }
+            if state.rightCommand && !allowsRightCommand { return false }
+            if state.leftOption && !allowsLeftOption { return false }
+            if state.rightOption && !allowsRightOption { return false }
+            if state.leftControl && !allowsLeftControl { return false }
+            if state.rightControl && !allowsRightControl { return false }
+            if state.leftShift && !allowsLeftShift { return false }
+            if state.rightShift && !allowsRightShift { return false }
+            if state.fn && !allowsFn { return false }
         }
 
         return true

@@ -9,6 +9,7 @@
    - `Engine/ZoneGeometry.swift`: classificação determinística das zonas normalizadas `(0...1)` e larguras ergonômicas para `<= 3` botões superiores.
    - `Engine/StrokeRecognizer.swift`: normalização preservando proporção, validação de 3+ exemplos, rejeição de inconsistência interna, rejeição de conflito/ambiguidade com formas existentes e suporte a exemplos extras.
    - `Engine/TrilhaStateMachine.swift`: máquina de estados pura e testável que recebe `StateMachineInput` e retorna `[StateMachineEffect]`.
+   - `Engine/TrilhaInputPipeline.swift`: coordenação determinística de duas máquinas de estados isoladas (Hardware Real vs Simulador), contadores locais estruturados e modo de Teste ao Vivo somente leitura.
    - `Presets/PresetCatalog.swift`: 42 layouts originais com IDs estáveis.
    - `Persistence/LayoutResolver.swift` e `ConfigurationCodec.swift`: resolução por `bundleIdentifier` + fallback global e validação estrita de JSON.
 
@@ -49,5 +50,7 @@
 O macOS não oferece uma API pública de baixo nível com coordenadas brutas globais para trackpad integrado e Magic Trackpad simultaneamente fora de uma `NSView` em foco. Por isso, `MultitouchBridge.swift` carrega dinamicamente `/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport` usando `dlopen`/`dlsym`:
 
 - **Nunca** desativa SIP, sandbox de terceiros ou qualquer proteção do sistema.
-- **Frágil por natureza**: como se trata de um framework privado da Apple, nomes de símbolos ou o layout da struct `MTTouch` podem mudar em futuras versões do macOS.
-- **Degradação segura**: caso o framework ou qualquer símbolo esteja ausente, o app relata o status honestamente na aba **Diagnóstico**, não trava e mantém o **Simulador** e o restante da interface operacionais.
+- **Isolamento Hardware vs Simulador**: o Simulador utiliza uma máquina de estados separada (`TrilhaInputPipeline`), nunca ativa supressão de ponteiro real, nunca sobrescreve o layout ativo do hardware e nunca bloqueia eventos físicos.
+- **Diagnóstico ao vivo (somente contadores locais)**: `MultitouchBridge` e `QuartzEventTapBridge` expõem instantâneos thread-safe que separam explicitamente dispositivos registrados de quadros multitouch efetivamente entregues, eventos `.flagsChanged` e estado real de armação, sem registrar toques brutos nem teclas digitadas.
+- **Frágil por natureza e hipóteses documentadas para macOS 13 Ventura**: como se trata de um framework privado da Apple, nomes de símbolos ou o layout da struct `MTTouch` (96 bytes em 64-bit) podem variar entre versões. A entrega efetiva de callbacks para trackpad integrado/Magic Trackpad sob assinatura ad hoc no macOS 13 Ventura segue dependente de confirmação em hardware físico via aba **Diagnóstico**.
+- **Degradação segura**: caso o framework ou qualquer símbolo esteja ausente, ou nenhum quadro seja entregue, o app relata o status honestamente na aba **Diagnóstico**, não trava e mantém o **Simulador** e o restante da interface operacionais.

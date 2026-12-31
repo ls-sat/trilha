@@ -1,9 +1,9 @@
 import SwiftUI
 import TrilhaCore
 
-/// Simulador interativo acionado pelo ponteiro, conectado diretamente à `TrilhaStateMachine` real.
-/// Permite testar com segurança sliders, botões superiores, traços desenhados, cliques nativos no centro
-/// e passagem de 2 dedos sem precisar de trackpad físico ou permissão de Acessibilidade.
+/// Simulador interativo acionado pelo ponteiro, conectado a uma máquina de estados
+/// completamente isolada da camada real de hardware.
+/// Nunca bloqueia eventos físicos, nunca suprime o ponteiro do macOS e não produz gestos de hardware.
 @MainActor
 public struct SimulatorView: View {
     @ObservedObject var controller: TrilhaAppController
@@ -19,6 +19,7 @@ public struct SimulatorView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             headerControls
+            isolationNoticeBanner
 
             HStack(alignment: .top, spacing: 16) {
                 trackpadSurface
@@ -28,7 +29,7 @@ public struct SimulatorView: View {
                     statusCard
                     logCard
                 }
-                .frame(width: 290)
+                .frame(width: 300)
             }
         }
         .padding(20)
@@ -45,7 +46,7 @@ public struct SimulatorView: View {
     private var headerControls: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Simulador Interativo de Trackpad")
+                Text("Simulador Interativo (Pré-visualização Isolada)")
                     .font(.title2.bold())
                 Text("Arraste com o ponteiro sobre as bordas, botões superiores ou desenhe uma forma no centro.")
                     .font(.caption)
@@ -57,6 +58,19 @@ public struct SimulatorView: View {
                 .toggleStyle(.switch)
                 .font(.caption)
         }
+    }
+
+    private var isolationNoticeBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(.mint)
+            Text("Esta pré-visualização usa apenas o ponteiro e não gera gestos de hardware. Ela nunca suprime o ponteiro real nem bloqueia o trackpad físico; para testar o hardware sem disparar ações, use a aba Diagnóstico.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.mint.opacity(0.09)))
     }
 
     private var trackpadSurface: some View {
@@ -75,8 +89,8 @@ public struct SimulatorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
 
-                Button("Reset") {
-                    controller.emergencyFailOpenReset(reason: "Reset manual no Simulador")
+                Button("Resetar Simulação") {
+                    controller.resetSimulatorState(reason: "Reset manual no Simulador")
                     if modifierLocked {
                         applySimulatedModifier(true)
                     }
@@ -88,13 +102,13 @@ public struct SimulatorView: View {
             GeometryReader { geo in
                 let size = geo.size
                 ZStack {
-                    // Fundo da superfície do trackpad
+                    // Fundo da superfície do trackpad simulado
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(Color(red: 0.11, green: 0.13, blue: 0.16))
                         .overlay(
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .strokeBorder(
-                                    controller.interactionState.shouldSuppressPointerAndClicks ? Color.orange : Color.mint.opacity(0.6),
+                                    controller.simulatorInteractionState.shouldSuppressPointerAndClicks ? Color.orange : Color.mint.opacity(0.6),
                                     lineWidth: 2
                                 )
                         )
@@ -102,7 +116,7 @@ public struct SimulatorView: View {
                     // Regiões visuais proporcionais às configurações reais
                     zonesOverlay(in: size)
 
-                    // Traço desenhado em tempo real
+                    // Traço desenhado em tempo real no Simulador
                     if controller.simulatorStrokePreview.count >= 2 {
                         Path { path in
                             for (idx, pt) in controller.simulatorStrokePreview.enumerated() {
@@ -137,7 +151,7 @@ public struct SimulatorView: View {
                                 timestamp: Date().timeIntervalSinceReferenceDate,
                                 touches: [TouchSample(id: activeTouchID, point: norm, isTouching: true)]
                             )
-                            controller.processInput(.touchFrame(frame), dryRun: controller.simulatorDryRun, fromSimulator: true)
+                            controller.processSimulatorInput(.touchFrame(frame))
                         }
                         .onEnded { _ in
                             isPointerDown = false
@@ -147,7 +161,7 @@ public struct SimulatorView: View {
                                 timestamp: Date().timeIntervalSinceReferenceDate,
                                 touches: []
                             )
-                            controller.processInput(.touchFrame(frame), dryRun: controller.simulatorDryRun, fromSimulator: true)
+                            controller.processSimulatorInput(.touchFrame(frame))
                         }
                 )
             }
@@ -156,7 +170,7 @@ public struct SimulatorView: View {
     }
 
     private func zonesOverlay(in size: CGSize) -> some View {
-        let layout = controller.activeLayout
+        let layout = controller.simulatorLayout
         let s = controller.settings
         let hasTopRow = layout.topRowEnabled && !layout.topButtons.isEmpty
         let topH = hasTopRow ? size.height * s.topRowHeight : 0
@@ -172,7 +186,7 @@ public struct SimulatorView: View {
                     if idx < slots.count {
                         let slot = slots[idx]
                         let isActive: Bool = {
-                            if case .topButtonActive(_, _, let activeIdx, _) = controller.interactionState {
+                            if case .topButtonActive(_, _, let activeIdx, _) = controller.simulatorInteractionState {
                                 return activeIdx == idx
                             }
                             return false
@@ -250,7 +264,7 @@ public struct SimulatorView: View {
 
             // Rótulo da área central
             VStack(spacing: 4) {
-                Text("Área Central")
+                Text("Área Central (Simulada)")
                     .font(.caption.bold())
                     .foregroundStyle(.white.opacity(0.55))
                 Text(
@@ -267,29 +281,52 @@ public struct SimulatorView: View {
 
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Estado da Máquina")
+            Text("Estado da Simulação (Isolado)")
                 .font(.headline)
-            Text(controller.interactionState.statusLabelPTBR)
+            Text(controller.simulatorInteractionState.statusLabelPTBR)
                 .font(.subheadline.bold())
                 .foregroundStyle(.mint)
 
             HStack {
-                Text("Supressão de ponteiro:")
+                Text("Supressão no hardware:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(controller.interactionState.shouldSuppressPointerAndClicks ? "ATIVA" : "LIBERADA")
-                    .font(.caption.bold())
-                    .foregroundStyle(controller.interactionState.shouldSuppressPointerAndClicks ? .orange : .green)
+                Text("NUNCA PELO SIMULADOR")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.green)
             }
 
             HStack {
-                Text("Layout ativo:")
+                Text("Captura simulada:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(controller.activeLayout.name)
+                Text(controller.simulatorInteractionState.shouldSuppressPointerAndClicks ? "ZONA CAPTURADA" : "PASSAGEM LIVRE")
+                    .font(.caption2.bold())
+                    .foregroundStyle(controller.simulatorInteractionState.shouldSuppressPointerAndClicks ? .orange : .secondary)
+            }
+
+            HStack {
+                Text("Layout simulado:")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(controller.simulatorLayout.name)
                     .font(.caption.bold())
+                    .lineLimit(1)
+            }
+
+            Divider()
+
+            HStack {
+                Text("Hardware real:")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(controller.hardwareInteractionState.statusLabelPTBR)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
@@ -300,34 +337,42 @@ public struct SimulatorView: View {
     private var logCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Registro de Eventos")
+                Text("Registro da Simulação")
                     .font(.headline)
                 Spacer()
                 Button("Limpar") {
-                    controller.eventLog.removeAll()
+                    controller.simulatorEventLog.removeAll()
                 }
                 .buttonStyle(.link)
                 .font(.caption)
             }
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(controller.eventLog.prefix(25)) { entry in
-                        Text(entry.message)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(entry.isWarning ? .orange : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            if controller.simulatorEventLog.isEmpty {
+                Text("Interaja na superfície ao lado para ver os eventos simulados aqui.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(controller.simulatorEventLog.prefix(25)) { entry in
+                            Text(entry.message)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(entry.isWarning ? .orange : .primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }
-            .frame(height: 185)
         }
+        .frame(height: 175, alignment: .top)
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.10)))
     }
 
     private func isSliderActive(_ edge: SliderEdge) -> Bool {
-        if case .sliderActive(_, _, let activeEdge, _, _, _) = controller.interactionState {
+        if case .sliderActive(_, _, let activeEdge, _, _, _) = controller.simulatorInteractionState {
             return activeEdge == edge
         }
         return false
@@ -354,10 +399,8 @@ public struct SimulatorView: View {
         } else {
             state = .none
         }
-        controller.processInput(
-            .modifierChanged(state, timestamp: Date().timeIntervalSinceReferenceDate),
-            dryRun: controller.simulatorDryRun,
-            fromSimulator: true
+        controller.processSimulatorInput(
+            .modifierChanged(state, timestamp: Date().timeIntervalSinceReferenceDate)
         )
     }
 
@@ -370,7 +413,7 @@ public struct SimulatorView: View {
                 TouchSample(id: 2, point: TrackpadPoint(x: 0.60, y: 0.50), isTouching: true)
             ]
         )
-        controller.processInput(.touchFrame(frame), dryRun: controller.simulatorDryRun, fromSimulator: true)
+        controller.processSimulatorInput(.touchFrame(frame))
     }
 
     private func sampleActiveModifierState(for config: ModifierTriggerConfig) -> ModifierState {

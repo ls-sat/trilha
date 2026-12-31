@@ -26,10 +26,40 @@ public enum EventTapStatus: Equatable, Sendable {
     }
 }
 
+/// Instantâneo estruturado de diagnóstico do Quartz Event Tap (somente contadores locais).
+public struct EventTapDiagnostics: Equatable, Sendable {
+    public var flagsChangedCount: UInt64
+    public var suppressedPointerEvents: UInt64
+    public var timeoutResets: UInt64
+    public var startAttempts: UInt64
+    public var lastFlagsChangedAt: Date?
+    public var lastObservedModifiers: ModifierState
+    public var isPointerSuppressionActive: Bool
+
+    public init(
+        flagsChangedCount: UInt64 = 0,
+        suppressedPointerEvents: UInt64 = 0,
+        timeoutResets: UInt64 = 0,
+        startAttempts: UInt64 = 0,
+        lastFlagsChangedAt: Date? = nil,
+        lastObservedModifiers: ModifierState = .none,
+        isPointerSuppressionActive: Bool = false
+    ) {
+        self.flagsChangedCount = flagsChangedCount
+        self.suppressedPointerEvents = suppressedPointerEvents
+        self.timeoutResets = timeoutResets
+        self.startAttempts = startAttempts
+        self.lastFlagsChangedAt = lastFlagsChangedAt
+        self.lastObservedModifiers = lastObservedModifiers
+        self.isPointerSuppressionActive = isPointerSuppressionActive
+    }
+}
+
 /// Ponte segura para Quartz Event Tap (`CGEvent.tapCreate`):
 /// - Requer aprovação explícita de Acessibilidade pelo usuário.
 /// - Ignora eventos sintéticos emitidos pelo próprio Trilha.
-/// - Suprime movimento de ponteiro/cliques SOMENTE durante gestos ativamente capturados.
+/// - Suprime movimento de ponteiro/cliques SOMENTE durante gestos de hardware ativamente capturados.
+/// - Nunca escuta `.keyDown` nem `.keyUp` (apenas `.flagsChanged` para teclas modificadoras).
 /// - Reativa automaticamente em caso de timeout do sistema e força reset fail-open.
 public final class QuartzEventTapBridge {
     private var eventTap: CFMachPort?
@@ -37,6 +67,9 @@ public final class QuartzEventTapBridge {
     private let suppressionLock = NSLock()
     private var suppressUntil: TimeInterval = 0
     private var suppressedLeftClick = false
+
+    private let diagnosticsLock = NSLock()
+    private var _diagnostics = EventTapDiagnostics()
 
     public private(set) var status: EventTapStatus = .stopped
     public var onModifierFlagsChanged: ((ModifierState, TimeInterval) -> Void)?
@@ -57,6 +90,15 @@ public final class QuartzEventTapBridge {
         return AXIsProcessTrusted()
     }
 
+    public func diagnosticsSnapshot() -> EventTapDiagnostics {
+        let suppressActive = shouldSuppressPointerAndClicks()
+        diagnosticsLock.lock()
+        var copy = _diagnostics
+        diagnosticsLock.unlock()
+        copy.isPointerSuppressionActive = suppressActive
+        return copy
+    }
+
     /// Atualiza de forma thread-safe se o tap deve suprimir movimento de ponteiro e cliques.
     public func setSuppressPointerAndClicks(_ suppress: Bool) {
         suppressionLock.lock()
@@ -75,6 +117,10 @@ public final class QuartzEventTapBridge {
     @discardableResult
     public func start() -> EventTapStatus {
         stop()
+
+        diagnosticsLock.lock()
+        _diagnostics.startAttempts += 1
+        diagnosticsLock.unlock()
 
         guard Self.isAccessibilityTrusted(prompt: false) else {
             status = .needsAccessibilityPermission
@@ -134,6 +180,10 @@ public final class QuartzEventTapBridge {
         // 1. Fail-open se o macOS desativar o tap por timeout ou proteção de entrada.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             setSuppressPointerAndClicks(false)
+            suppressedLeftClick = false
+            diagnosticsLock.lock()
+            _diagnostics.timeoutResets += 1
+            diagnosticsLock.unlock()
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
@@ -149,6 +199,11 @@ public final class QuartzEventTapBridge {
         // 3. Atualização de modificadores: nunca suprime `.flagsChanged`.
         if type == .flagsChanged {
             let modState = ModifierState.fromQuartzRawFlags(event.flags.rawValue)
+            diagnosticsLock.lock()
+            _diagnostics.flagsChangedCount += 1
+            _diagnostics.lastFlagsChangedAt = Date()
+            _diagnostics.lastObservedModifiers = modState
+            diagnosticsLock.unlock()
             onModifierFlagsChanged?(modState, Date().timeIntervalSinceReferenceDate)
             return Unmanaged.passUnretained(event)
         }
@@ -156,20 +211,32 @@ public final class QuartzEventTapBridge {
         // Mantenha down/up pareados mesmo quando o dedo ou a tecla já foi solto.
         switch type {
         case .mouseMoved where shouldSuppressPointerAndClicks():
+            recordSuppressedPointerEvent()
             return nil
         case .leftMouseDown:
             suppressedLeftClick = shouldSuppressPointerAndClicks()
-            if suppressedLeftClick { return nil }
+            if suppressedLeftClick {
+                recordSuppressedPointerEvent()
+                return nil
+            }
         case .leftMouseDragged where suppressedLeftClick:
+            recordSuppressedPointerEvent()
             return nil
         case .leftMouseUp where suppressedLeftClick:
             suppressedLeftClick = false
+            recordSuppressedPointerEvent()
             return nil
         default:
             break
         }
 
         return Unmanaged.passUnretained(event)
+    }
+
+    private func recordSuppressedPointerEvent() {
+        diagnosticsLock.lock()
+        _diagnostics.suppressedPointerEvents += 1
+        diagnosticsLock.unlock()
     }
 }
 

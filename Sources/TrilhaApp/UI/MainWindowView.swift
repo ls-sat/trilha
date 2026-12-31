@@ -118,8 +118,12 @@ public struct MainWindowView: View {
                             Text(controller.activeLayout.name).bold().foregroundStyle(.mint)
                         }
                         HStack {
-                            Text("Estado atual:").foregroundStyle(.secondary)
-                            Text(controller.interactionState.statusLabelPTBR)
+                            Text("Estado real (hardware):").foregroundStyle(.secondary)
+                            Text(controller.hardwareInteractionState.statusLabelPTBR)
+                        }
+                        HStack {
+                            Text("Modificadores físicos agora:").foregroundStyle(.secondary)
+                            Text(controller.hardwareModifierState.activeSummaryPTBR)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,14 +132,21 @@ public struct MainWindowView: View {
 
                 if !controller.accessibilityGranted {
                     GroupBox("Permissão Necessária") {
-                        HStack {
-                            Text("O Quartz Event Tap exige permissão de Acessibilidade aprovada por você em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade.")
-                                .font(.callout)
-                            Spacer()
-                            Button("Solicitar Permissão") {
-                                controller.requestAccessibilityPermission()
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("O Quartz Event Tap exige permissão de Acessibilidade aprovada por você em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade.")
+                                    .font(.callout)
+                                Spacer()
+                                Button("Solicitar Permissão") {
+                                    controller.requestAccessibilityPermission()
+                                }
+                                .buttonStyle(.borderedProminent)
                             }
-                            .buttonStyle(.borderedProminent)
+                            if controller.isWatchingAccessibilityRetry {
+                                Text("Verificação automática ativa: assim que você autorizar nos Ajustes do Sistema, o Trilha ativará os subsistemas nativos.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .padding(6)
                     }
@@ -270,7 +281,7 @@ public struct MainWindowView: View {
                     }
                     Spacer()
                     Button("Testar no Simulador") {
-                        controller.selectLayoutForPreview(layout)
+                        controller.selectLayoutForSimulatorPreview(layout)
                         selection = .simulator
                     }
                     .buttonStyle(.borderedProminent)
@@ -678,27 +689,189 @@ public struct MainWindowView: View {
         .padding(12)
     }
 
-    // MARK: - Diagnóstico e Limitações Honestas
+    // MARK: - Diagnóstico ao Vivo e Limitações Honestas
 
     private var diagnosticsView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Diagnóstico do Sistema & Transparência")
-                    .font(.title2.bold())
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Diagnóstico ao Vivo & Transparência")
+                            .font(.title2.bold())
+                        Text("Contadores locais estruturados da captura real — sem registrar toques brutos nem teclas digitadas.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Reverificar Hardware") {
+                        controller.refreshSystemStatusAndStartIfPermitted(reason: "Reverificação no Diagnóstico")
+                    }
+                    .buttonStyle(.bordered)
 
-                GroupBox("Subsistemas Nativos") {
+                    Button("Reset Fail-Open") {
+                        controller.emergencyFailOpenReset(reason: "Acionado no Diagnóstico")
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                GroupBox("Subsistemas Nativos e Permissão") {
                     VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("• Acessibilidade:")
+                                .foregroundStyle(.secondary)
+                            Text(controller.accessibilityGranted ? "Autorizada" : "Pendente")
+                                .bold()
+                                .foregroundStyle(controller.accessibilityGranted ? .green : .orange)
+                            if controller.isWatchingAccessibilityRetry {
+                                Text("(verificação automática ativa)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !controller.accessibilityGranted {
+                                Button("Solicitar Permissão") {
+                                    controller.requestAccessibilityPermission()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+
                         Text("• Quartz Event Tap: \(controller.eventTapStatus.descriptionPTBR)")
+                        Text("  ↳ Eventos de modificador (.flagsChanged): \(controller.eventTapDiagnostics.flagsChangedCount) • Supressões de ponteiro: \(controller.eventTapDiagnostics.suppressedPointerEvents) • Resets por timeout: \(controller.eventTapDiagnostics.timeoutResets) • Supressão ativa agora: \(controller.eventTapDiagnostics.isPointerSuppressionActive ? "SIM" : "NÃO")")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
                         Text("• Ponte MultitouchSupport (dlopen): \(controller.multitouchStatus.descriptionPTBR)")
+                        Text("  ↳ Dispositivos registrados: \(controller.multitouchDiagnostics.registeredDeviceCount) • Quadros entregues: \(controller.multitouchDiagnostics.deliveredFrameCount) • Quadros com contato ativo: \(controller.multitouchDiagnostics.framesWithActiveTouches)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        if controller.multitouchDiagnostics.registeredDeviceCount > 0 && controller.multitouchDiagnostics.deliveredFrameCount == 0 {
+                            Text("  Aviso: trackpad registrado, mas nenhum quadro multitouch foi entregue ainda. Toque no trackpad físico para confirmar o fluxo.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        } else if controller.eventTapStatus != .running {
+                            Text("  Nota: a ponte multitouch aguarda o Quartz Event Tap ativo (Acessibilidade autorizada) para iniciar.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let lastDev = controller.multitouchDiagnostics.lastDeviceID {
+                            Text("  ↳ Último dispositivo ativo: \(lastDev) (contatos ativos no último quadro: \(controller.multitouchDiagnostics.lastActiveTouchCount))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
                         Text("• Bypass de eventos sintéticos: Ativo (tag 0x54524C48)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(6)
                 }
 
-                GroupBox("Limitações Conhecidas e Documentadas") {
+                GroupBox("Estado Real (Hardware) vs Simulador (Isolado)") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("1. MultitouchSupport.framework é uma API privada do macOS carregada dinamicamente via dlopen/dlsym sem desativar SIP ou proteções do sistema. Atualizações futuras do macOS podem alterar símbolos; nesse caso, o Trilha degrada em modo fail-open.")
+                        Text("• Modificadores físicos detectados agora: \(controller.hardwareModifierState.activeSummaryPTBR)")
+                        Text("• Gatilho configurado: \(controller.settings.modifierConfig.summaryText) (\(controller.liveCounters.lastHardwareBindingMatched ? "corresponde" : "inativo"))")
+                        Text("• Estado da camada real (hardware): \(controller.hardwareInteractionState.statusLabelPTBR)")
+                            .bold()
+                        Text("• Layout real ativo: \(controller.activeLayout.name) • Transições para armado: \(controller.liveCounters.modifierArmedTransitions) • Quadros processados armado: \(controller.liveCounters.touchFramesProcessedWhileArmed)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Divider()
+                        Text("• Simulador (pré-visualização isolada): \(controller.simulatorInteractionState.statusLabelPTBR) • Layout: \(controller.simulatorLayout.name) • Eventos simulados: \(controller.liveCounters.simulatorEventsProcessed)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                GroupBox("Teste ao Vivo Passo a Passo (Hardware Real, Sem Disparar Ações)") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Toggle("Ativar Teste ao Vivo (somente leitura)", isOn: Binding(
+                                get: { controller.isLiveDiagnosticTestActive },
+                                set: { controller.setLiveDiagnosticTestActive($0) }
+                            ))
+                            .toggleStyle(.switch)
+
+                            Spacer()
+
+                            Button("Reiniciar Checklist") {
+                                controller.resetLiveDiagnosticChecklist()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Text("Valida teclado e trackpad reais sem disparar brilho, volume ou atalhos, sem suprimir o ponteiro e sem alterar o Simulador.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        diagnosticStepRow(
+                            done: controller.accessibilityGranted && controller.eventTapStatus == .running,
+                            title: "1. Acessibilidade autorizada e Quartz Event Tap ativo"
+                        )
+                        diagnosticStepRow(
+                            done: controller.multitouchDiagnostics.registeredDeviceCount > 0 && controller.multitouchDiagnostics.deliveredFrameCount > 0,
+                            title: "2. Trackpad registrado e entregando quadros multitouch reais"
+                        )
+                        diagnosticStepRow(
+                            done: controller.liveCounters.sawHardwareModifierArmed,
+                            title: "3. Modificador físico (\(controller.settings.modifierConfig.summaryText)) armou a camada real"
+                        )
+                        diagnosticStepRow(
+                            done: controller.liveCounters.sawHardwareZoneCapture,
+                            title: "4. Toque real com 1 dedo reconhecido em borda, topo ou centro"
+                        )
+                        diagnosticStepRow(
+                            done: controller.liveCounters.sawHardwareFailOpenRelease,
+                            title: "5. Liberação fail-open confirmada (soltar modificador ou 2+ dedos)"
+                        )
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                GroupBox("Registro de Eventos do Hardware e Sistema") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Somente eventos reais de sistema, hardware e teste ao vivo (separados do Simulador).")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Limpar") {
+                                controller.hardwareEventLog.removeAll()
+                            }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                        }
+
+                        if controller.hardwareEventLog.isEmpty {
+                            Text("Nenhum evento de hardware ou sistema registrado ainda.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(controller.hardwareEventLog.prefix(20)) { entry in
+                                    Text(entry.message)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(entry.isWarning ? .orange : .primary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+                }
+
+                GroupBox("Limitações Conhecidas e Hipóteses de Hardware") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("1. MultitouchSupport.framework é uma API privada do macOS carregada dinamicamente via dlopen/dlsym sem desativar SIP ou proteções do sistema. Se um trackpad aparecer como registrado mas permanecer com 0 quadros entregues no macOS 13 Ventura, verifique Acessibilidade, reconecte o hardware ou reporte o diagnóstico acima.")
                         Text("2. Brilho de monitores externos sem suporte nativo da Apple (DDC/CI) pode não responder às teclas de brilho do sistema.")
                         Text("3. Iluminação do teclado só funciona em MacBooks ou teclados retroiluminados suportados pelo macOS.")
                         Text("4. Atalhos de sistema (Mission Control, Exposé, Mostrar Mesa, Spotlight) dependem de estarem ativos nos Ajustes do Sistema.")
@@ -710,6 +883,19 @@ public struct MainWindowView: View {
                 }
             }
             .padding(20)
+        }
+        .onAppear {
+            controller.syncDiagnosticsSnapshots()
+        }
+    }
+
+    private func diagnosticStepRow(done: Bool, title: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(done ? .green : .secondary)
+            Text(title)
+                .font(.callout)
+                .foregroundStyle(done ? .primary : .secondary)
         }
     }
 

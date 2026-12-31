@@ -153,6 +153,7 @@ public final class TrilhaStateMachine {
     public var settings: TrilhaSettings
     public var activeLayout: TrackpadLayout
     private let recognizer: StrokeRecognizer
+    private var passthroughDeviceID: String?
 
     public init(
         settings: TrilhaSettings = .default,
@@ -182,6 +183,7 @@ public final class TrilhaStateMachine {
 
         if !shouldBeArmed {
             // Fail-open imediato ao soltar o modificador: cancela qualquer captura sem disparar ações pendentes.
+            passthroughDeviceID = nil
             guard state != .idle else { return [] }
             state = .idle
             return [.setOverlayVisible(false)]
@@ -203,6 +205,7 @@ public final class TrilhaStateMachine {
 
         // Regra de ouro: 2 ou mais dedos SEMPRE liberam a camada (fail-open para gestos nativos).
         if active.count >= 2 {
+            passthroughDeviceID = frame.deviceID
             if state != .passthroughMultiTouch {
                 state = .passthroughMultiTouch
                 return [.setOverlayVisible(false), .feedback(.passedThroughMultiTouch)]
@@ -434,6 +437,8 @@ public final class TrilhaStateMachine {
             return shouldRemainArmed ? [] : [.setOverlayVisible(false)]
 
         case .passthroughMultiTouch:
+            guard passthroughDeviceID == nil || passthroughDeviceID == deviceID else { return [] }
+            passthroughDeviceID = nil
             state = nextRestState
             return shouldRemainArmed ? [.setOverlayVisible(true)] : [.setOverlayVisible(false)]
 
@@ -512,6 +517,7 @@ public final class TrilhaStateMachine {
 
     private func resetToIdle(reason: String) -> [StateMachineEffect] {
         let wasActive = state != .idle
+        passthroughDeviceID = nil
         state = .idle
         modifierState = .none
         if wasActive {
