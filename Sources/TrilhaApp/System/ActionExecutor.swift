@@ -16,7 +16,7 @@ public struct ActionExecutionReport: Sendable {
     }
 }
 
-/// Executor real do catálogo de ações do Trilha no macOS 14+.
+/// Executor real do catálogo de ações do Trilha no macOS 13+.
 /// Todos os eventos sintéticos carregam `TrilhaSyntheticEventTag.magic` para bypass no Event Tap.
 public final class ActionExecutor {
     private let shortcutsQueue = DispatchQueue(label: "br.com.trilha.shortcuts", qos: .userInitiated)

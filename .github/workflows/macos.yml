@@ -31,6 +31,14 @@ jobs:
           mv dist/Trilha-universal "$binary"
           chmod +x "$binary"
           lipo "$binary" -verify_arch arm64 x86_64
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' dist/Trilha.app/Contents/Info.plist | grep -Fx '13.0'
+          for architecture in arm64 x86_64; do
+            deployment_target="$(otool -arch "$architecture" -l "$binary" | awk '$1 == "minos" && !found++ { print $2 }')"
+            case "$deployment_target" in
+              13.0|13.0.0) printf '%s: macOS %s\n' "$architecture" "$deployment_target" ;;
+              *) printf 'Alvo do macOS inesperado em %s: %s\n' "$architecture" "$deployment_target" >&2; exit 1 ;;
+            esac
+          done
           codesign --force --sign - dist/Trilha.app
           codesign --verify --strict dist/Trilha.app
           ditto -c -k --keepParent dist/Trilha.app dist/Trilha-macOS.zip

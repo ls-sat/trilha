@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TrilhaCore
 
-/// Ponto de entrada principal do aplicativo nativo macOS 14+ **Trilha**.
+/// Ponto de entrada principal do aplicativo nativo macOS 13+ **Trilha**.
 @main
 @MainActor
 struct TrilhaApplication: App {

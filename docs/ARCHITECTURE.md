@@ -12,7 +12,7 @@
    - `Presets/PresetCatalog.swift`: 42 layouts originais com IDs estáveis.
    - `Persistence/LayoutResolver.swift` e `ConfigurationCodec.swift`: resolução por `bundleIdentifier` + fallback global e validação estrita de JSON.
 
-2. **`TrilhaApp` (macOS 14+ AppKit + SwiftUI)**
+2. **`TrilhaApp` (macOS 13+ AppKit + SwiftUI)**
    - `System/MultitouchBridge.swift`: ponte autoral via `dlopen`/`dlsym` para `MultitouchSupport.framework`.
    - `System/QuartzEventTapBridge.swift`: `CGEvent.tapCreate` com permissão de Acessibilidade, supressão seletiva e bypass de eventos sintéticos.
    - `System/ActionExecutor.swift`: execução real de teclas de sistema, atalhos, texto Unicode, rolagem, `NSWorkspace`, `/usr/bin/shortcuts` e retorno háptico.

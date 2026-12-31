@@ -1,6 +1,6 @@
 # Trilha
 
-Segure **Command direito** e deslize um dedo na borda esquerda para ajustar o brilho ou na direita para ajustar o volume. Toque na faixa superior para controlar a reprodução ou ensine uma forma na área central. O Trilha é um app nativo em SwiftUI e AppKit para macOS 14 ou posterior, com interface em português do Brasil.
+Segure **Command direito** e deslize um dedo na borda esquerda para ajustar o brilho ou na direita para ajustar o volume. Toque na faixa superior para controlar a reprodução ou ensine uma forma na área central. O Trilha é um app nativo em SwiftUI e AppKit para macOS 13 ou posterior, com interface em português do Brasil.
 
 Ao segurar uma ou mais teclas modificadoras configuráveis (padrão: **Command Direito**), o Trilha ativa uma camada temporária de **um único dedo** no trackpad, mantendo intactos cliques estacionários no centro e gestos nativos com dois ou mais dedos, sempre com comportamento **fail-open**.
 

@@ -5,7 +5,7 @@ let package = Package(
     name: "Trilha",
     defaultLocalization: "pt-BR",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v13)
     ],
     products: [
         .library(

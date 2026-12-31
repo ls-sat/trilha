@@ -1,6 +1,6 @@
 # Catálogo de Ações e Limitações Honestas
 
-Todas as ações abaixo estão modeladas em `TrilhaCore` (`ActionCatalog.swift`) e conectadas ao `ActionExecutor.swift` no macOS 14+.
+Todas as ações abaixo estão modeladas em `TrilhaCore` (`ActionCatalog.swift`) e conectadas ao `ActionExecutor.swift` no macOS 13+.
 
 ## Ações Instantâneas (`TrilhaAction`)
 

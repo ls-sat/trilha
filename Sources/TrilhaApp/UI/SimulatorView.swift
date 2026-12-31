@@ -63,7 +63,7 @@ public struct SimulatorView: View {
         VStack(spacing: 10) {
             HStack {
                 Toggle("Simular modificador pressionado (\(controller.settings.modifierConfig.summaryText))", isOn: $modifierLocked)
-                    .onChange(of: modifierLocked) { _, newValue in
+                    .onChange(of: modifierLocked) { newValue in
                         applySimulatedModifier(newValue)
                     }
 

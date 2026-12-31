@@ -42,7 +42,7 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Nível de suporte real e honesto de uma ação no macOS 14+.
+/// Nível de suporte real e honesto de uma ação no macOS 13+.
 public enum ActionSupportLevel: String, Codable, Sendable {
     /// Funciona amplamente no macOS com permissões padrão/Acessibilidade.
     case full

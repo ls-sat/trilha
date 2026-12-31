@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Script simples para compilar o Trilha em release e montar o bundle dist/Trilha.app no macOS 14+.
+# Script simples para compilar o Trilha em release e montar o bundle dist/Trilha.app no macOS 13+.
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Trilha"
 DIST_DIR="$ROOT_DIR/dist"
@@ -11,7 +11,7 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "Erro: este script precisa ser executado em um Mac com macOS 14+ e Xcode/Swift instalados." >&2
+  echo "Erro: este script precisa ser executado em um Mac com macOS 13+ e Xcode/Swift instalados." >&2
   exit 1
 fi
 
