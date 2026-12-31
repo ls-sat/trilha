@@ -30,6 +30,8 @@ Ao segurar uma ou mais teclas modificadoras configuráveis (padrão: **Command D
 
 ## Compilar no Mac
 
+[Versões para baixar](https://github.com/ls-sat/trilha/releases)
+
 Com o Xcode ou as Command Line Tools instalados, abra o Terminal na pasta do projeto. O script roda os testes, compila e empacota o aplicativo com assinatura local ad hoc.
 
 ```bash
@@ -41,7 +43,7 @@ Para ativar os gestos globais, use o painel de diagnóstico do Trilha para abrir
 
 ## Primeiro teste com um trackpad
 
-A primeira compilação e a validação com hardware estão pendentes. O projeto foi desenvolvido em um host Windows.
+A compilação e os 16 testes Swift passaram no macOS do GitHub Actions. A validação com um trackpad físico segue pendente.
 
 1. Segure Command direito antes de tocar o trackpad. Deslize em cada lateral e confira o brilho e o volume.
 2. Toque na faixa superior e confira a reprodução. Solte Command no meio de um gesto e confira que o indicador some.

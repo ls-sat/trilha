@@ -30,7 +30,7 @@ jobs:
           lipo -create "$binary" "$intel_dir/Trilha" -output dist/Trilha-universal
           mv dist/Trilha-universal "$binary"
           chmod +x "$binary"
-          lipo -verify_arch arm64 x86_64 "$binary"
+          lipo "$binary" -verify_arch arm64 x86_64
           codesign --force --sign - dist/Trilha.app
           codesign --verify --strict dist/Trilha.app
           ditto -c -k --keepParent dist/Trilha.app dist/Trilha-macOS.zip
