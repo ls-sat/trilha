@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -24,10 +24,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          swift build -c release --arch x86_64
-          intel_dir="$(swift build -c release --arch x86_64 --show-bin-path)"
+          swift build -c release --arch arm64
+          arm_dir="$(swift build -c release --arch arm64 --show-bin-path)"
           binary=dist/Trilha.app/Contents/MacOS/Trilha
-          lipo -create "$binary" "$intel_dir/Trilha" -output dist/Trilha-universal
+          lipo -create "$binary" "$arm_dir/Trilha" -output dist/Trilha-universal
           mv dist/Trilha-universal "$binary"
           chmod +x "$binary"
           lipo "$binary" -verify_arch arm64 x86_64
