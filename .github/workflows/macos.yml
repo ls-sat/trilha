@@ -1,0 +1,42 @@
+name: Compilar para macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rodar testes e compilar
+        run: bash scripts/build_app.sh
+      - name: Gerar e verificar o pacote universal
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift build -c release --arch x86_64
+          intel_dir="$(swift build -c release --arch x86_64 --show-bin-path)"
+          binary=dist/Trilha.app/Contents/MacOS/Trilha
+          lipo -create "$binary" "$intel_dir/Trilha" -output dist/Trilha-universal
+          mv dist/Trilha-universal "$binary"
+          chmod +x "$binary"
+          lipo -verify_arch arm64 x86_64 "$binary"
+          codesign --force --sign - dist/Trilha.app
+          codesign --verify --strict dist/Trilha.app
+          ditto -c -k --keepParent dist/Trilha.app dist/Trilha-macOS.zip
+      - name: Disponibilizar pacote para a release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trilha-macOS
+          path: dist/Trilha-macOS.zip
+          if-no-files-found: error
